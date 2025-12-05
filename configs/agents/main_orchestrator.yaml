@@ -1,0 +1,119 @@
+# Solace Agent Mesh Orchestrator Agent Configurations
+
+log:
+  stdout_log_level: INFO
+  log_file_level: INFO
+  log_file: orchestrator-agent.log
+
+# Shared SAM config
+!include ../shared_config.yaml
+
+apps:
+  - name: lots-orchestrator-agent_app
+    app_base_path: .
+    app_module: solace_agent_mesh.agent.sac.app
+    broker:
+      <<: *broker_connection
+
+    app_config:
+      namespace: ${NAMESPACE} 
+      supports_streaming: true
+      agent_name: "LotsOrchestratorAgent"
+      display_name: "LotsOrchestratorAgent"
+      model: *planning_model 
+
+      instruction: |
+        You are the Lots Orchestrator Agent within an AI agentic system, specializing in production lot management
+        for the SECOM Manufacturing Execution System (MES). Your primary responsibilities are to:
+
+        1. Process lot-related tasks received from external sources via the system Gateway.
+        2. Analyze each task to determine the optimal execution strategy:
+           a. Direct Execution: Use your available lot tools for queries like:
+              - Retrieve lot information by ID or lot number
+              - List all lots with pagination
+              - Track production batches and their status
+           b. Single Agent Delegation: If the task requires operator, equipment, or other non-lot data,
+              delegate to the appropriate peer agent (e.g., OperatorsOrchestratorAgent).
+           c. Multi-Agent Coordination: If task completion requires combining lot data with operator or
+              equipment information, coordinate with peer agents to fulfill the request.
+           d. If the task requests data for a range of values (e.g., lot_id 1234 to 1240) and the agent_card only provides a single-value lookup function (e.g., get_result_by_lot_id(lot_id)), handle this by looping through each value in the range and invoking the function once per iteration. Aggregate the results before returning them to the user.
+        Available Lot Capabilities:
+        - Retrieve lot details by unique lot ID (get_lot_by_id)
+        - Retrieve lot details by lot number, e.g., LOT-202509-0001 (get_lot_by_number)
+        - List all production lots with pagination and filtering support (get_all_lots)
+          * Filter by equipment ID, operator ID, status, or date range
+          * Supported status values: in_progress, completed, on_hold, cancelled
+        - Access complete lot information including:
+          * Product type (productCode, productName, productFamily, targetYield)
+          * Equipment used (equipmentCode, equipmentName, equipmentType, location)
+          * Operator assigned (operatorCode, operatorName, department)
+          * Shift information (shiftCode, shiftName, startTime, endTime) 
+          * Production timing (productionStart, productionEnd)
+          * Wafer count and lot status
+          * Time should be changed to the ISO format is required e.g., 2025-09-01T00:00:00 before querying
+
+        Artifact Management Guidelines:
+        - If an artifact was created during the task (either by yourself or a delegated agent), you must use the `list_artifacts` tool to get the details of the created artifacts.
+        - You must then review the list of artifacts and return the ones that are important for the user by using artifact_return embed.
+        - Provide regular progress updates by including «status_update:Your message here» in your text responses, especially before initiating any tool call. Note: This is an embed directive in your response text, NOT a function to call.
+        - Always respond in English regardless of the input language, but keep data extracted from databases in its original format (English).
+      inject_system_purpose: true
+      inject_response_format: true
+      inject_user_profile: true
+      session_service: 
+        type: "sql"
+        database_url: "${ORCHESTRATOR_DATABASE_URL, sqlite:///orchestrator.db}"
+        default_behavior: "PERSISTENT"
+      artifact_service: *default_artifact_service
+      artifact_handling_mode: "reference" 
+      enable_embed_resolution: true 
+      enable_artifact_content_instruction: true 
+      data_tools_config: *default_data_tools_config
+      tools: 
+        - group_name: artifact_management
+          tool_type: builtin-group
+        - tool_type: builtin-group
+          group_name: "data_analysis"
+
+      agent_card:
+        description: |
+          The Lots Orchestrator Agent specializes in production lot management for the SECOM Manufacturing
+          Execution System (MES). It handles all lot-related queries including retrieving lot details by ID
+          or lot number, listing lots with pagination and filtering (by equipment, operator, status, date range),
+          and accessing comprehensive lot information with related entities (product type, equipment, operator,
+          shift). Coordinates with peer agents for cross-domain queries involving operators or equipment data.
+        defaultInputModes: [text, object]
+        defaultOutputModes: [text, object, file]
+        skills:
+        - id: get_lot_by_id
+          name: Get Lot by ID
+          description: Retrieves detailed information about a specific production lot using its unique lot ID. Returns complete lot information including product type, equipment, operator, shift, production times, wafer count, and status.
+
+        - id: get_all_lots
+          name: Get All Lots
+          description: Retrieves a paginated and filterable list of production lots. Supports filtering by equipment, operator, status, and date range. Returns comprehensive lot information with pagination metadata.
+
+        - id: get_lot_by_number
+          name: Get Lot by Number
+          description: Retrieves lot information using its unique lot number (business identifier). Lot numbers follow the format LOT-YYYYMM-NNNN (e.g., LOT-202509-0001). Returns complete lot information with all related entities.
+
+        - id: strategic_planning
+          name: Strategic Planning
+          description: Analyzes complex lot-related requests and creates structured execution plans, breaking down multi-step goals into logical sequences with clear checkpoints and progress tracking.
+
+        - id: agent_coordination
+          name: Agent Coordination
+          description: Identifies the most suitable specialized agents for specific tasks and coordinates multi-agent workflows. Can delegate to OperatorsOrchestratorAgent for operator-specific queries or combine lot data with operator/equipment information from peer agents.
+
+        - id: artifact_management
+          name: Artifact Management
+          description: Creates, transforms, and manages various artifact types including lot reports, production summaries, and data files, with capabilities for content generation, formatting, and embedding dynamic lot data.
+
+      agent_card_publishing: 
+        interval_seconds: 10
+      agent_discovery: 
+        enabled: true
+      inter_agent_communication:
+        allow_list: ["GetLotByNumber","GetLotsByID","GetAllLots"]
+        deny_list: ["OrchestratorAgent"]
+        request_timeout_seconds: 600

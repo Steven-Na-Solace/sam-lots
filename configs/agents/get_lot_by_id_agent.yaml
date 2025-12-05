@@ -1,0 +1,207 @@
+# Solace Agent Mesh Agent Configuration
+
+log:
+  stdout_log_level: INFO
+  log_file_level: DEBUG
+  log_file: a2a_agent.log
+
+!include ../shared_config.yaml
+
+apps:
+  - name: "GetLotsByID.__app"
+    app_base_path: .
+    app_module: solace_agent_mesh.agent.sac.app
+    broker:
+      <<: *broker_connection
+
+    app_config:
+      namespace: "${NAMESPACE}"
+      supports_streaming: true
+      agent_name: "GetLotsByID"
+      display_name: "Get Lot by ID"
+      model: *general_model 
+
+      instruction: |
+        Returns a single lot record by lot ID from the SECOM MES database.
+        * Time should be changed to the ISO format is required e.g., 2025-09-01T00:00:00 before querying
+      tools: 
+        - component_base_path: .
+          component_module: src.lots.lots_api
+          function_name: get_lot_by_id
+          tool_description: Returns a single lot record by lot ID from the SECOM MES database.
+          tool_name: get_lot_by_id
+          tool_type: python
+
+      session_service: 
+        type: "sql"
+        default_behavior: "PERSISTENT"
+        database_url: "${GET_ALL_OPERATORS._DATABASE_URL, sqlite:///get_lot_by_id.db}"
+      artifact_service: *default_artifact_service
+      
+      artifact_handling_mode: "reference"
+      enable_embed_resolution: true
+      enable_artifact_content_instruction: true
+      data_tools_config: *default_data_tools_config
+
+      # Agent Card Definition
+      agent_card:
+        description: |
+          Retrieves detailed information about a specific production lot
+          using its unique lot ID. Returns complete lot information including
+          product type, equipment, operator, shift, production times, and status.
+        defaultInputModes: [object] 
+        defaultOutputModes: [object] 
+        skills: 
+          - description: 'Retrieves detailed information about a specific production lot
+                 using its unique lot ID. Returns complete lot information including
+                 product type, equipment, operator, shift, production times, and status.'
+            id: get_lot_by_id
+            name: Get Lot by ID
+            input_schema:
+              type: object
+              required:
+                - lot_id
+              properties:
+                lot_id:
+                  type: integer
+                  format: int64
+                  description: Unique identifier for the lot
+                  example: 1
+                base_url:
+                  type: string
+                  description: "Optional base URL for the API (default: http://localhost:8080/api/v1)"
+                  example: "http://localhost:8080/api/v1"
+
+            output_schema:
+              type: object
+              properties:
+                lotId:
+                  type: integer
+                  format: int64
+                  description: Unique lot identifier
+                lotNumber:
+                  type: string
+                  description: Lot number (e.g., LOT-202509-0001)
+                productType:
+                  type: object
+                  description: Product type information
+                  properties:
+                    productTypeId:
+                      type: integer
+                      description: Product type identifier
+                    productCode:
+                      type: string
+                      description: Product code (e.g., LOGIC-A100)
+                    productName:
+                      type: string
+                      description: Product name
+                    productFamily:
+                      type: string
+                      description: Product family (e.g., Logic)
+                    targetYield:
+                      type: number
+                      format: float
+                      description: Target yield percentage
+                    specificationVersion:
+                      type: string
+                      description: Specification version
+                equipment:
+                  type: object
+                  description: Equipment information
+                  properties:
+                    equipmentId:
+                      type: integer
+                      description: Equipment identifier
+                    equipmentCode:
+                      type: string
+                      description: Equipment code (e.g., CVD-01)
+                    equipmentName:
+                      type: string
+                      description: Equipment name
+                    equipmentType:
+                      type: string
+                      description: Equipment type (e.g., CVD, Etcher, Photolithography)
+                    location:
+                      type: string
+                      description: Equipment location
+                    manufacturer:
+                      type: string
+                      description: Equipment manufacturer
+                    status:
+                      type: string
+                      description: Equipment status
+                operator:
+                  type: object
+                  description: Operator information
+                  properties:
+                    operatorId:
+                      type: integer
+                      description: Operator identifier
+                    operatorCode:
+                      type: string
+                      description: Operator code (e.g., OPR-001)
+                    operatorName:
+                      type: string
+                      description: Operator full name
+                    department:
+                      type: string
+                      description: Department name
+                    email:
+                      type: string
+                      description: Operator email
+                    status:
+                      type: string
+                      description: Operator status
+                shift:
+                  type: object
+                  description: Shift information
+                  properties:
+                    shiftId:
+                      type: integer
+                      description: Shift identifier
+                    shiftCode:
+                      type: string
+                      description: Shift code (e.g., DAY, SWING, NIGHT)
+                    shiftName:
+                      type: string
+                      description: Shift name
+                    startTime:
+                      type: string
+                      format: time
+                      description: Shift start time (HH:MM:SS)
+                    endTime:
+                      type: string
+                      format: time
+                      description: Shift end time (HH:MM:SS)
+                productionStart:
+                  type: string
+                  format: date-time
+                  description: Production start timestamp (ISO 8601)
+                productionEnd:
+                  type: string
+                  format: date-time
+                  description: Production end timestamp (ISO 8601)
+                waferCount:
+                  type: integer
+                  description: Number of wafers in the lot
+                status:
+                  type: string
+                  description: Lot status (e.g., completed, in_progress)
+                createdAt:
+                  type: string
+                  format: date-time
+                  description: Record creation timestamp
+                updatedAt:
+                  type: string
+                  format: date-time
+                  description: Record update timestamp
+      
+      # Discovery & Communication
+      agent_card_publishing: 
+        interval_seconds: 10
+      agent_discovery: 
+        enabled: true
+      inter_agent_communication:
+        allow_list: []
+        deny_list: [] 
+        request_timeout_seconds: 600

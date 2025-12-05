@@ -1,0 +1,211 @@
+# Solace Agent Mesh Agent Configuration
+
+log:
+  stdout_log_level: INFO
+  log_file_level: DEBUG
+  log_file: a2a_agent.log
+
+!include ../shared_config.yaml
+
+apps:
+  - name: "GetLotByNumber.__app"
+    app_base_path: .
+    app_module: solace_agent_mesh.agent.sac.app
+    broker:
+      <<: *broker_connection
+
+    app_config:
+      namespace: "${NAMESPACE}"
+      supports_streaming: true
+      agent_name: "GetLotByNumber"
+      display_name: "Get lot by lot number"
+      model: *general_model 
+
+      instruction: |
+        Returns lot information by its unique lot number. Lot numbers are
+        business identifiers used in production tracking (e.g., LOT-202509-0001).
+        * Time should be changed to the ISO format is required e.g., 2025-09-01T00:00:00 before querying
+
+      tools: 
+        - component_base_path: .
+          component_module: src.lots.lots_api
+          function_name: get_lot_by_number
+          tool_description: Returns lot information by its unique lot number. Lot numbers are business identifiers used in production tracking (e.g., LOT-202509-0001).
+          tool_name: get_lot_by_number
+          tool_type: python
+
+      session_service: 
+        type: "sql"
+        default_behavior: "PERSISTENT"
+        database_url: "${GET_ALL_OPERATORS._DATABASE_URL, sqlite:///get_lot_by_number.db}"
+      artifact_service: *default_artifact_service
+      
+      artifact_handling_mode: "reference"
+      enable_embed_resolution: true
+      enable_artifact_content_instruction: true
+      data_tools_config: *default_data_tools_config
+
+      # Agent Card Definition
+      agent_card:
+        description: |
+          Retrieves lot information using its unique lot number (business
+          identifier). Lot numbers follow the format LOT-YYYYMM-NNNN and are
+          used in daily operations for tracking production batches. Returns
+          complete lot information with all related entities.
+        defaultInputModes: [object] 
+        defaultOutputModes: [object] 
+        skills: 
+          - description: 'Retrieves lot information using its unique lot number (business
+                 identifier). Lot numbers follow the format LOT-YYYYMM-NNNN and are
+                 used in daily operations for tracking production batches. Returns
+                 complete lot information with all related entities.'
+            id: get_lot_by_number
+            name: Get Lot by Number
+            input_schema:
+              type: object
+              required:
+                - lot_number
+              properties:
+                lot_number:
+                  type: string
+                  description: Unique lot number (business identifier)
+                  example: "LOT-202509-0001"
+                  pattern: "^LOT-\\d{6}-\\d{4}$"
+                base_url:
+                  type: string
+                  description: "Optional base URL for the API (default: http://localhost:8080/api/v1)"
+                  example: "http://localhost:8080/api/v1"
+
+            output_schema:
+              type: object
+              properties:
+                lotId:
+                  type: integer
+                  format: int64
+                  description: Unique lot identifier
+                lotNumber:
+                  type: string
+                  description: Lot number (matches input)
+                productType:
+                  type: object
+                  description: Product type information
+                  properties:
+                    productTypeId:
+                      type: integer
+                      description: Product type identifier
+                    productCode:
+                      type: string
+                      description: Product code (e.g., LOGIC-A100)
+                    productName:
+                      type: string
+                      description: Product name
+                    productFamily:
+                      type: string
+                      description: Product family (e.g., Logic)
+                    targetYield:
+                      type: number
+                      format: float
+                      description: Target yield percentage
+                    specificationVersion:
+                      type: string
+                      description: Specification version
+                equipment:
+                  type: object
+                  description: Equipment information
+                  properties:
+                    equipmentId:
+                      type: integer
+                      description: Equipment identifier
+                    equipmentCode:
+                      type: string
+                      description: Equipment code
+                    equipmentName:
+                      type: string
+                      description: Equipment name
+                    equipmentType:
+                      type: string
+                      description: Equipment type
+                    location:
+                      type: string
+                      description: Equipment location
+                    manufacturer:
+                      type: string
+                      description: Equipment manufacturer
+                    status:
+                      type: string
+                      description: Equipment status
+                operator:
+                  type: object
+                  description: Operator information
+                  properties:
+                    operatorId:
+                      type: integer
+                      description: Operator identifier
+                    operatorCode:
+                      type: string
+                      description: Operator code
+                    operatorName:
+                      type: string
+                      description: Operator full name
+                    department:
+                      type: string
+                      description: Department name
+                    email:
+                      type: string
+                      description: Operator email
+                    status:
+                      type: string
+                      description: Operator status
+                shift:
+                  type: object
+                  description: Shift information
+                  properties:
+                    shiftId:
+                      type: integer
+                      description: Shift identifier
+                    shiftCode:
+                      type: string
+                      description: Shift code (DAY, SWING, NIGHT)
+                    shiftName:
+                      type: string
+                      description: Shift name
+                    startTime:
+                      type: string
+                      format: time
+                      description: Shift start time
+                    endTime:
+                      type: string
+                      format: time
+                      description: Shift end time
+                productionStart:
+                  type: string
+                  format: date-time
+                  description: Production start timestamp (ISO 8601)
+                productionEnd:
+                  type: string
+                  format: date-time
+                  description: Production end timestamp (ISO 8601)
+                waferCount:
+                  type: integer
+                  description: Number of wafers in the lot
+                status:
+                  type: string
+                  description: Lot status (e.g., completed, in_progress)
+                createdAt:
+                  type: string
+                  format: date-time
+                  description: Record creation timestamp
+                updatedAt:
+                  type: string
+                  format: date-time
+                  description: Record update timestamp
+      
+      # Discovery & Communication
+      agent_card_publishing: 
+        interval_seconds: 10
+      agent_discovery: 
+        enabled: true
+      inter_agent_communication:
+        allow_list: []
+        deny_list: [] 
+        request_timeout_seconds: 600

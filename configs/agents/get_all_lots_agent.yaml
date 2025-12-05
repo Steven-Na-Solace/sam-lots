@@ -1,0 +1,202 @@
+# Solace Agent Mesh Agent Configuration
+
+log:
+  stdout_log_level: INFO
+  log_file_level: DEBUG
+  log_file: a2a_agent.log
+
+!include ../shared_config.yaml
+
+apps:
+  - name: "GetAllLots.__app"
+    app_base_path: .
+    app_module: solace_agent_mesh.agent.sac.app
+    broker:
+      <<: *broker_connection
+
+    app_config:
+      namespace: "${NAMESPACE}"
+      supports_streaming: true
+      agent_name: "GetAllLots"
+      display_name: "Get all lots with pagination"
+      model: *general_model 
+
+      instruction: |
+        Returns a paginated list of all production lots in the SECOM MES database.
+        * Time should be changed to the ISO format is required e.g., 2025-09-01T00:00:00 before querying
+
+      tools: 
+        - component_base_path: .
+          component_module: src.lots.lots_api
+          function_name: get_all_lots
+          tool_description: Returns a paginated list of all production lots in the SECOM MES database.
+          tool_name: get_all_lots
+          tool_type: python
+
+      session_service: 
+        type: "sql"
+        default_behavior: "PERSISTENT"
+        database_url: "${GET_ALL_OPERATORS._DATABASE_URL, sqlite:///get_all_lots.db}"
+      artifact_service: *default_artifact_service
+      
+      artifact_handling_mode: "reference"
+      enable_embed_resolution: true
+      enable_artifact_content_instruction: true
+      data_tools_config: *default_data_tools_config
+
+      # Agent Card Definition
+      agent_card:
+        description: |
+          Get all lots with pagination and optional filters.
+          Returns a paginated list of production lots in the SECOM MES database.
+          Supports filtering by equipment, operator, status, and date range.
+        defaultInputModes: [object] 
+        defaultOutputModes: [object] 
+        skills: 
+          - description: 'Retrieves a paginated list of production lots in the system with optional
+                 filters for equipment, operator, status, and date range. Returns comprehensive
+                 lot information including product type, equipment, operator, and shift details.
+                 Supports pagination for large datasets.'
+            id: get_all_lots
+            name: Get All Lots
+            input_schema:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  format: int32
+                  description: Page number (0-indexed)
+                  default: 0
+                  example: 0
+                size:
+                  type: integer
+                  format: int32
+                  description: Number of records per page
+                  default: 20
+                  example: 20
+                equipment_id:
+                  type: integer
+                  format: int32
+                  description: Filter by equipment ID
+                  example: 1
+                operator_id:
+                  type: integer
+                  format: int32
+                  description: Filter by operator ID
+                  example: 1
+                status:
+                  type: string
+                  description: Filter by lot status
+                  enum: [in_progress, completed, quality_hold, released]
+                  example: "completed"
+                start_date:
+                  type: string
+                  format: date-time
+                  description: Filter by production start date (ISO format, e.g., 2025-09-01T00:00:00)
+                  example: "2025-09-01T00:00:00"
+                end_date:
+                  type: string
+                  format: date-time
+                  description: Filter by production end date (ISO format, e.g., 2025-09-30T23:59:59)
+                  example: "2025-09-30T23:59:59"
+                base_url:
+                  type: string
+                  description: "Optional base URL for the API (default: http://localhost:8080/api/v1)"
+                  example: "http://localhost:8080/api/v1"
+
+            output_schema:
+              type: object
+              properties:
+                content:
+                  type: array
+                  description: Array of lot records
+                  items:
+                    type: object
+                    properties:
+                      lotId:
+                        type: integer
+                        format: int32
+                        description: Unique lot identifier
+                      lotNumber:
+                        type: string
+                        description: Lot number
+                      productType:
+                        type: object
+                        description: Product type information
+                      equipment:
+                        type: object
+                        description: Equipment information
+                      operator:
+                        type: object
+                        description: Operator information
+                      shift:
+                        type: object
+                        description: Shift information
+                      productionStart:
+                        type: string
+                        format: date-time
+                        description: Production start timestamp
+                      productionEnd:
+                        type: string
+                        format: date-time
+                        description: Production end timestamp
+                      waferCount:
+                        type: integer
+                        description: Number of wafers
+                      status:
+                        type: string
+                        description: Lot status
+                      createdAt:
+                        type: string
+                        format: date-time
+                      updatedAt:
+                        type: string
+                        format: date-time
+                pageable:
+                  type: object
+                  description: Pagination metadata
+                  properties:
+                    pageNumber:
+                      type: integer
+                      description: Current page number (0-indexed)
+                    pageSize:
+                      type: integer
+                      description: Number of records per page
+                    offset:
+                      type: integer
+                      description: Record offset
+                totalPages:
+                  type: integer
+                  description: Total number of pages
+                totalElements:
+                  type: integer
+                  format: int64
+                  description: Total number of records
+                size:
+                  type: integer
+                  description: Page size
+                number:
+                  type: integer
+                  description: Current page number
+                numberOfElements:
+                  type: integer
+                  description: Number of elements in current page
+                first:
+                  type: boolean
+                  description: True if this is the first page
+                last:
+                  type: boolean
+                  description: True if this is the last page
+                empty:
+                  type: boolean
+                  description: True if the page has no content
+      
+      # Discovery & Communication
+      agent_card_publishing: 
+        interval_seconds: 10
+      agent_discovery: 
+        enabled: true
+      inter_agent_communication:
+        allow_list: []
+        deny_list: [] 
+        request_timeout_seconds: 600
